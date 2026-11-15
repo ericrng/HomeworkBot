@@ -1,10 +1,10 @@
-from db import get_data_by_value, delete_specific_data, insert_specific_data, get_column_by_value, insert_many_data, \
-    check_existence, get_all_data_in_column, get_all_data_in_table, get_dynamic_data
+from db import delete_specific_data, insert_specific_data, insert_many_data, \
+    check_existence, get_data, cur, real_dict_cur
 from datetime import datetime as dt
 
 
 def get_settings(user_id):
-    user_settings = get_data_by_value("user_settings", "user_id", user_id)
+    user_settings = get_data(cur, "user_settings", (None,), (user_id,), ("user_id",), "all")
     if user_settings:
         return user_settings[0][1], user_settings[0][2], user_settings[0][3], user_settings[0][4]
     else:
@@ -14,7 +14,7 @@ def get_settings(user_id):
 
 def auto_delete_function(status, user_id):
     if status:
-        output = get_column_by_value("homework_data", "user_id", "due_date", user_id)
+        output = get_data(cur, "homework_data", ("due_date",), (user_id,), ("user_id",), "all")
         if not output:
             pass
         else:
@@ -50,10 +50,13 @@ def check_add_hw_parameter(period, class_name, class_teacher, due_date, data_col
         case None:
             return "Invalid due date format! *(Hint: m/d/yyyy)*", False
     # Checks if period, name, and teacher name are valid.
-    if period not in get_all_data_in_table("valid_periods") or class_name not in get_all_data_in_column("valid_names", "class_name") or class_teacher not in get_all_data_in_column("valid_teachers", "class_teacher"):
+    valid_periods = get_data(cur,"valid_periods", (None,), (None,), (None,), "all")
+    valid_names = get_data(cur, "valid_names", ("class_name",), (None,), (None,), "all")
+    valid_teachers = get_data(cur,"valid_teachers", ("class_teacher",), (None,), (None,), "all")
+    if period not in valid_periods or class_name not in valid_names or class_teacher not in valid_teachers:
         return "The parameters of this homework are not valid!", False
     # Checks for existence.
-    elif get_dynamic_data("homework_data", data_col, val_col):
+    elif get_data(cur, "homework_data", data_col, val_col, data_col, "many"):
         return "This homework already exists!", False
     else:
         return "Successfully inserted homework!", True

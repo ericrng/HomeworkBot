@@ -1,7 +1,7 @@
 import discord
 from discord.ext import tasks
 from helper import get_settings
-from db import update_specific_data, dict_get_all_data_in_table
+from db import update_specific_data, get_data, real_dict_cur
 from misc import help_options, option_description, feature_options, feature_description
 from datetime import datetime as dt
 
@@ -72,7 +72,7 @@ class FeatureMenu(discord.ui.View):
 # Loop for sending DMs when homework is not done.
 @tasks.loop(hours=24)
 async def timer(client):
-    for value in dict_get_all_data_in_table("homework_data"):
+    for value in get_data(real_dict_cur, "homework_data", (None,), (None,), (None,), "all"):
         time = dt.now()
         times = dt.strptime(value["due_date"], "%m/%d/%Y")
         if time > times:

@@ -1,16 +1,16 @@
 import psycopg2
+import psycopg2.extras
 import os
 from dotenv import load_dotenv
-from psycopg2.extras import execute_batch, execute_values
 from psycopg2 import sql
-
 load_dotenv(override=True)
 # IF YOU ARE NOT USING A DATABASE URL
-# DB_NAME = str(os.getenv("DB_NAME"))
-# PASSWORD = str(os.getenv("PASSWORD"))
-# USERNAME = str(os.getenv("USERNAME"))
-# HOST = str(os.getenv("HOST"))
+DB_NAME = str(os.getenv("DB_NAME"))
+PASSWORD = str(os.getenv("PASSWORD"))
+USERNAME = str(os.getenv("USERNAME"))
+HOST = str(os.getenv("HOST"))
 DB_URL = str(os.getenv("DB_URL"))
+# conn = psycopg2.connect(dbname=DB_NAME, password=PASSWORD, user=USERNAME, host=HOST)
 conn = psycopg2.connect(DB_URL)
 cur = conn.cursor()
 real_dict_cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
@@ -105,138 +105,39 @@ def sql_inj_prevention(table, columns, unique_columns):
         return True
 
 
-# Gets a specific piece of data using a reference column and a reference value.
-def get_specific_data(table, column, unique_value, unique_column):
-    if sql_inj_prevention(table, (column,), (unique_column,)):
-        query = sql.SQL("SELECT {column} FROM {table} WHERE {unique_column} = %s;").format(table=sql.Identifier(table), column=sql.Identifier(column), unique_column=sql.Identifier(unique_column))
-        cur.execute(query, (unique_value,))
-        data = cur.fetchone()
-        return data
-    else:
-        raise ValueError
-
-
-def get_many_by_singular(table, columns, unique_value, unique_column):
-    if sql_inj_prevention(table, columns, (unique_column,)):
-        col = sql.SQL(", ").join(sql.Identifier(elements) for elements in columns)
-        query = sql.SQL("SELECT ({columns}) FROM {table} WHERE {unique_column} = %s").format(table=sql.Identifier(table), columns=col, unique_column=sql.Identifier(unique_column))
-        cur.execute(query, (unique_value,))
-        record_data = cur.fetchall()
-        return record_data
-    else:
-        raise ValueError
-
-
-# Gets whatever is in a table that matches the columns and values.
-def get_dynamic_data(table, columns, values):
-    if sql_inj_prevention(table, columns, (None,)):
-        col = sql.SQL(", ").join(sql.Identifier(elements) for elements in columns)
-        val = sql.SQL(", ").join(sql.Placeholder() for i in range(len(columns)))
-        query = sql.SQL("SELECT ({columns}) FROM {table} WHERE ({columns}) = ({values})").format(table=sql.Identifier(table), columns=col, values=val)
-        cur.execute(query, values)
-        record_data = cur.fetchmany(size=len(columns))
-        return record_data
-    else:
-        raise ValueError
-
-
-# Gets one value from one column from the table that matches the columns and values.
-def get_singular_by_many(table, columns, values, singular_column):
-    if sql_inj_prevention(table, columns, (singular_column,)):
-        col = sql.SQL(", ").join(sql.Identifier(elements) for elements in columns)
-        val = sql.SQL(", ").join(sql.Placeholder() for i in range(len(columns)))
-        query = sql.SQL("SELECT ({singular_column}) FROM {table} WHERE ({columns}) = ({values})").format(table=sql.Identifier(table), columns=col, values=val, singular_column=sql.Identifier(singular_column))
-        cur.execute(query, values)
-        record_data = cur.fetchone()
-        return record_data
-    else:
-        raise ValueError
-
-
-def get_many_by_many(table, columns, values, target_column):
-    if sql_inj_prevention(table, columns, (target_column,)):
-        col = sql.SQL(", ").join(sql.Identifier(elements) for elements in columns)
-        val = sql.SQL(", ").join(sql.Placeholder() for i in range(len(columns)))
-        query = sql.SQL("SELECT ({target_column}) FROM {table} WHERE ({columns}) = ({values})").format(table=sql.Identifier(table), columns=col, target_column=sql.Identifier(target_column), values=val)
-        cur.execute(query, values)
-        record_data = cur.fetchall()
-        return record_data
-    else:
-        raise ValueError
-
-
-def get_column_by_value(table, check_column, target_column, check_value):
-    if sql_inj_prevention(table, (check_column,), (target_column,)):
-        query = sql.SQL("SELECT {target_column} FROM {table} WHERE {check_column} = %s").format(table=sql.Identifier(table), check_column=sql.Identifier(check_column), target_column=sql.Identifier(target_column))
-        cur.execute(query, (check_value,))
-        record_data = cur.fetchall()
-        return record_data
-    else:
-        raise ValueError
-
-
-def get_data_by_column_value(table, columns, unique_values, unique_columns):
+# General Purpose Data Grabber.
+def get_data(cursor, table, columns, unique_values, unique_columns, num_data):
     if sql_inj_prevention(table, columns, unique_columns):
-        col = sql.SQL(", ").join(sql.Identifier(column) for column in columns)
-        uni_col = sql.SQL(", ").join(sql.Identifier(column) for column in unique_columns)
-        val = sql.SQL(", ").join(sql.Placeholder() for column in unique_columns)
-        query = sql.SQL("SELECT {columns} FROM {table} WHERE ({unique_columns}) = ({values})").format(table=sql.Identifier(table), columns=col, unique_columns=uni_col, values=val)
-        cur.execute(query, unique_values)
-        record_data = cur.fetchone()
+        table = sql.Identifier(table)
+        # If there are no columns to get, then we need not go any further.
+        if columns[0] is None and unique_columns[0] is None:
+            query = sql.SQL("SELECT * FROM {table}").format(table=table)
+        # If there are no unique columns to compare, then we need not go any further.
+        elif unique_columns[0] is None:
+            col = sql.SQL(", ").join(sql.Identifier(column) for column in columns)
+            query = sql.SQL("SELECT {columns} FROM {table}").format(table=table, columns=col)
+        elif columns[0] is None:
+            uni_col = sql.SQL(", ").join(sql.Identifier(column) for column in unique_columns)
+            val = sql.SQL(", ").join(sql.Placeholder() for _ in unique_columns)
+            query = sql.SQL("SELECT * FROM {table} WHERE {unique_columns} = {unique_values}").format(table=table, unique_columns=uni_col, unique_values=val)
+        # If unique columns and columns is not none, then we have all the parameters we need
+        else:
+            col = sql.SQL(", ").join(sql.Identifier(column) for column in columns)
+            uni_col = sql.SQL(", ").join(sql.Identifier(column) for column in unique_columns)
+            val = sql.SQL(", ").join(sql.Placeholder() for _ in unique_columns)
+            query = sql.SQL("SELECT {columns} FROM {table} WHERE ({unique_columns}) = ({unique_values})").format(
+            table=table, columns=col, unique_columns=uni_col, unique_values=val)
+        cursor.execute(query, unique_values)
+        match num_data:
+            case "one":
+                record_data = cursor.fetchone()
+            case "many":
+                record_data = cursor.fetchmany(size=len(unique_columns))
+            case "all":
+                record_data = cursor.fetchall()
+            case _:
+                raise ValueError
         return record_data
-    else:
-        raise ValueError
-
-
-# Gets all data in a column where it is equal to a value.
-def get_data_by_value(table, column, value):
-    if sql_inj_prevention(table, (column,), (None,)):
-        query = sql.SQL("SELECT * FROM {table} WHERE {unique_column} = %s;").format(table=sql.Identifier(table), unique_column=sql.Identifier(column))
-        cur.execute(query, (value,))
-        data = cur.fetchall()
-        return data
-    else:
-        raise ValueError
-
-
-def dict_get_data_by_value(table, column, value):
-    if sql_inj_prevention(table, (column,), (None,)):
-        query = sql.SQL("SELECT * FROM {table} WHERE {unique_column} = %s;").format(table=sql.Identifier(table), unique_column=sql.Identifier(column))
-        real_dict_cur.execute(query, (value,))
-        data = real_dict_cur.fetchall()
-        return data
-    else:
-        raise ValueError
-
-
-# Gets all the data in a column.
-def get_all_data_in_column(table, column):
-    if sql_inj_prevention(table, (column,), (None,)):
-        query = sql.SQL("SELECT {column} FROM {table};").format(table=sql.Identifier(table), column=sql.Identifier(column))
-        cur.execute(query)
-        data = cur.fetchall()
-        return data
-    else:
-        raise ValueError
-
-
-# Gets all the data from a table.
-def get_all_data_in_table(table):
-    if sql_inj_prevention(table, (None,), (None,)):
-        query = sql.SQL("SELECT * FROM {table};").format(table=sql.Identifier(table))
-        cur.execute(query)
-        data = cur.fetchall()
-        return data
-    else:
-        raise ValueError
-
-
-def dict_get_all_data_in_table(table):
-    if sql_inj_prevention(table, (None,), (None,)):
-        query = sql.SQL("SELECT * FROM {table};").format(table=sql.Identifier(table))
-        real_dict_cur.execute(query)
-        data = real_dict_cur.fetchall()
-        return data
     else:
         raise ValueError
 
@@ -274,22 +175,6 @@ def update_singular_by_many(table, columns, values, unique_column):
         val = sql.SQL(", ").join(sql.Placeholder() for column in columns)
         query = sql.SQL("UPDATE {table} SET {unique_column} = %s WHERE ({columns}) = ({values})").format(table=sql.Identifier(table), columns=col, unique_column=sql.Identifier(unique_column), values=val)
         cur.execute(query, values)
-        conn.commit()
-
-
-# Resets a columns value in a table if it matches a reference value and column.
-def reset_specific_data(table, column, unique_value, unique_column):
-    if sql_inj_prevention(table, (column,), (unique_column,)):
-        query = sql.SQL("UPDATE {table} SET {column} = DEFAULT WHERE {unique_column} = %s;").format(table=sql.Identifier(table), column=sql.Identifier(column), unique_column=sql.Identifier(unique_column))
-        cur.execute(query, (unique_value,))
-        conn.commit()
-
-
-# Resets multiple column values when it matches a reference value and column.
-def reset_column(table, column):
-    if sql_inj_prevention(table, (column,), (None,)):
-        query = sql.SQL("UPDATE {table} SET {column} = DEFAULT;").format(table=sql.Identifier(table), column=sql.Identifier(column))
-        cur.execute(query)
         conn.commit()
 
 

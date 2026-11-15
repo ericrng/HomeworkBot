@@ -3,10 +3,9 @@ import os
 from discord.ext import commands
 from discord import app_commands
 from dotenv import load_dotenv
-from db import get_all_data_in_column, get_all_data_in_table, \
-    connect_db, insert_many_data, \
-    get_dynamic_data, delete_dynamic_data, get_singular_by_many, update_singular_by_many, \
-    get_many_by_many, get_data_by_column_value, dict_get_data_by_value
+from db import connect_db, insert_many_data, \
+    delete_dynamic_data, update_singular_by_many, \
+    get_data, cur, real_dict_cur
 from helper import get_settings, auto_delete_function, auto_sync_function, insert_periods, \
                     embed_lim_check, whitelist_check, check_add_hw_parameter, dynamic_insert_delete
 from interactive import Settings, HelpMenu, FeatureMenu, timer
@@ -49,10 +48,10 @@ async def insert_class_periods(interaction, start: int, end: int):
 
 @tree.command(name="show_class_periods", description="Gives you a list of all valid class periods.")
 async def show_class_periods(interaction):
-    periods = get_all_data_in_table("valid_periods")
+    periods = get_data(real_dict_cur, "valid_periods", (None,), (None,), (None,), "all")
     embed = discord.Embed(title="All class periods:", color=discord.Color.green())
     for period in periods:
-        embed.add_field(name=f"Period {period[0]}", value="\u200b", inline=False)
+        embed.add_field(name=f"Period {period["class_period"]}", value="\u200b", inline=False)
     await interaction.response.send_message(embed=embed, ephemeral=get_settings(interaction.user.id)[2])
 
 
@@ -65,10 +64,10 @@ async def insert_class_name(interaction, class_name: str):
 
 @tree.command(name="show_class_names", description="Gives you a list of all valid class names.")
 async def show_class_names(interaction):
-    class_names = get_all_data_in_table("valid_names")
+    class_names = get_data(real_dict_cur, "valid_names", (None,), (None,), (None,), "all")
     embed = discord.Embed(title="All class names:", color=discord.Color.red())
     for class_name in class_names:
-        embed.add_field(name=f"{class_name[1]}", value="\u200b", inline=False)
+        embed.add_field(name=f"{class_name["class_name"]}", value="\u200b", inline=False)
     await interaction.response.send_message(embed=embed, ephemeral=get_settings(interaction.user.id)[2])
 
 
@@ -81,10 +80,10 @@ async def insert_teacher_name(interaction, teacher_name: str):
 
 @tree.command(name="show_teacher_names", description="Gives you a list of all valid teacher names.")
 async def show_teacher_names(interaction):
-    teacher_names = get_all_data_in_table("valid_teachers")
+    teacher_names = get_data(real_dict_cur, "valid_teachers", (None,), (None,), (None,), "all")
     embed = discord.Embed(title="All teacher names:", color=discord.Color.blue())
     for teacher_name in teacher_names:
-        embed.add_field(name=f"{teacher_name[1]}", value="\u200b", inline=False)
+        embed.add_field(name=f"{teacher_name["class_teacher"]}", value="\u200b", inline=False)
     await interaction.response.send_message(embed=embed, ephemeral=get_settings(interaction.user.id)[2])
 
 
@@ -118,7 +117,7 @@ async def add_homework(interaction, homework_name: str, class_name: str, class_t
     if status:
         insert_many_data("homework_data", data_columns, value_columns)
         # Auto-Sync Feature
-        for users in get_many_by_many("user_data", ("class_period", "class_teacher", "class_name"), (period, class_teacher, class_name), "user_id"):
+        for users in get_data(cur, "user_data", ("user_id",), (period, class_teacher, class_name), ("class_period", "class_teacher", "class_name"), "all"):
             # Indexing makes this harder to read.
             if users[0] != interaction.user.id:
                 auto_sync_function(get_settings(users[0])[0], ("user_id", "homework_name", "class_name", "class_teacher", "class_period", "due_date"), (users[0], homework_name, class_name, class_teacher, period, due_date))
@@ -128,7 +127,7 @@ async def add_homework(interaction, homework_name: str, class_name: str, class_t
 @tree.command(name="show_homework", description="Shows you your to-do list!")
 async def show_homework(interaction):
     auto_delete_function(get_settings(interaction.user.id)[1], interaction.user.id)
-    data = dict_get_data_by_value("homework_data", "user_id", interaction.user.id)
+    data = get_data(real_dict_cur, "homework_data", (None,), (interaction.user.id,), ("user_id",), "all")
     embed_list = []
     embed = discord.Embed(title="All Homework Details:", color=discord.Color.yellow())
     # Checks if any homeworks exist.
@@ -160,7 +159,7 @@ async def remove_homework(interaction, homework_name: str, class_name: str, clas
     auto_delete_function(get_settings(interaction.user.id)[1], interaction.user.id)
     data_columns = ("user_id", "homework_name", "class_name", "class_teacher", "class_period", "due_date")
     value_columns = (interaction.user.id, homework_name, class_name, class_teacher, period, due_date)
-    if not get_dynamic_data("homework_data", data_columns, value_columns):
+    if not get_data(cur, "homework_data", data_columns, value_columns, data_columns, "many"):
         await interaction.response.send_message(content="This homework does not exist!", ephemeral=True)
     else:
         delete_dynamic_data("homework_data", data_columns, value_columns)
@@ -175,11 +174,11 @@ async def change_homework_status(interaction, homework_name: str, class_name: st
     # Deletes any homeworks with a due date in the past.
     auto_delete_function(get_settings(interaction.user.id)[1], interaction.user.id)
     # Gets whatever is in data_columns that is equal to value_columns, otherwise returns list.
-    if not get_dynamic_data("homework_data", data_columns, value_columns):
+    if not get_data(cur, "homework_data", data_columns, value_columns, data_columns, "many"):
         await interaction.response.send_message(content="This homework does not exist!", ephemeral=True)
     else:
         # Checks the current status of homework_status
-        current_status = get_singular_by_many("homework_data", data_columns, value_columns, "homework_status")
+        current_status = get_data(cur, "homework_data", ("homework_status",), value_columns, data_columns, "one")
         # Updates value_columns to pass along to update_singular_by_many to update homework_status
         value_columns = (not current_status[0], interaction.user.id, homework_name, class_name, class_teacher, period, due_date)
         update_singular_by_many("homework_data", data_columns, value_columns, "homework_status")
@@ -209,12 +208,15 @@ async def change_settings(interaction):
 async def insert_schedule(interaction, class_period: int, class_teacher: str, class_name: str):
     if class_period < 1:
         await interaction.response.send_message(content="You can't have a period less than one!", ephemeral=True)
-    if (class_period,) in get_all_data_in_table("valid_periods") and (class_teacher,) in get_all_data_in_column("valid_teachers", "class_teacher") and (class_name,) in get_all_data_in_column("valid_names", "class_name"):
+    all_periods = get_data(cur, "valid_periods", (None,), (None,), (None,), "all")
+    all_class_names = get_data(cur, "valid_names", ("class_name",), (None,), (None,), "all")
+    all_teachers = get_data(cur, "valid_teachers", ("class_teacher",), (None,), (None,), "all")
+    if (class_period,) in all_periods and (class_teacher,) in all_teachers and (class_name,) in all_class_names:
         # Checks if something has already been set in the schedule.
-        if get_dynamic_data("user_data", ("user_id", "class_period"), (interaction.user.id, class_period)):
+        if get_data(cur, "user_data", ("user_id", "class_period"), (interaction.user.id, class_period), ("user_id", "class_period"), "many"):
             await interaction.response.send_message("You cannot have two classes in the same period!", ephemeral=True)
         # Cannot have more than one instance of the same teacher and class or auto sync will add multiple homeworks at once.
-        elif get_dynamic_data("user_data", ("user_id", "class_teacher", "class_name"), (interaction.user.id, class_teacher, class_name)):
+        elif get_data(cur, "user_data", ("user_id", "class_teacher", "class_name"), (interaction.user.id, class_teacher, class_name), ("user_id", "class_teacher", "class_name"), "many"):
             await interaction.response.send_message(content="You can't have the same teacher and same class!", ephemeral=True)
         else:
             insert_many_data("user_data", ("user_id", "class_period", "class_teacher", "class_name"), (interaction.user.id, class_period, class_teacher, class_name))
@@ -226,9 +228,10 @@ async def insert_schedule(interaction, class_period: int, class_teacher: str, cl
 @tree.command(name="show_schedule", description="Shows your schedule on HomeworkBot!")
 async def show_schedule(interaction):
     embed = discord.Embed(title="Schedule:", color=discord.Color.green())
-    for period in get_all_data_in_column("valid_periods", "class_period"):
-        if get_many_by_many("user_data", ("user_id", "class_period"), (interaction.user.id, period[0]), "user_id"):
-            class_period, class_teacher, class_name = get_data_by_column_value("user_data", ("class_period", "class_teacher", "class_name"), (interaction.user.id, period[0]), ("user_id", "class_period"))
+    for period in get_data(cur, "valid_periods", ("class_period",), (None,), (None,), "all"):
+        if get_data(cur, "user_data", ("user_id",), (interaction.user.id, period[0]),("user_id", "class_period"), "all"):
+            output = get_data(cur, "user_data", ("class_period", "class_teacher", "class_name"), (interaction.user.id, period[0]), ("user_id", "class_period"), "one")
+            class_period, class_teacher, class_name = output
             embed.add_field(name="Period:", value=class_period, inline=True)
             embed.add_field(name="Teacher:", value=class_teacher, inline=True)
             embed.add_field(name="Class:", value=class_name, inline=True)
@@ -240,10 +243,10 @@ async def show_schedule(interaction):
 async def remove_schedule(interaction, class_period: int):
     if class_period < 1:
         await interaction.response.send_message(content="You can't have a period less than one!", ephemeral=True)
-    if (class_period,) > get_all_data_in_column("valid_periods", "class_period")[-1]:
+    if (class_period,) > get_data(cur, "valid_periods", ("class_period",), (None,), (None,), "all")[-1]:
         await interaction.response.send_message(content="You can't have a period after the day ends!", ephemeral=True)
-    if (class_period,) in get_all_data_in_column("valid_periods", "class_period"):
-        if get_many_by_many("user_data", ("user_id", "class_period"), (interaction.user.id, class_period), "user_id"):
+    if (class_period,) in get_data(cur, "valid_periods", ("class_period",), (None,), (None,), "all"):
+        if get_data(cur, "user_data", ("user_id",), (interaction.user.id, class_period), ("user_id", "class_period"), "all"):
             delete_dynamic_data("user_data", ("user_id", "class_period"), (interaction.user.id, class_period))
             await interaction.response.send_message(content=f"Successfully deleted period {class_period}!", ephemeral=True)
         else:
