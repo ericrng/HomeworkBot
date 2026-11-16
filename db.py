@@ -5,13 +5,13 @@ from dotenv import load_dotenv
 from psycopg2 import sql
 load_dotenv(override=True)
 # IF YOU ARE NOT USING A DATABASE URL
-# DB_NAME = str(os.getenv("DB_NAME"))
-# PASSWORD = str(os.getenv("PASSWORD"))
-# USERNAME = str(os.getenv("USERNAME"))
-# HOST = str(os.getenv("HOST"))
+DB_NAME = str(os.getenv("DB_NAME"))
+PASSWORD = str(os.getenv("PASSWORD"))
+USERNAME = str(os.getenv("USERNAME"))
+HOST = str(os.getenv("HOST"))
 DB_URL = str(os.getenv("DB_URL"))
-# conn = psycopg2.connect(dbname=DB_NAME, password=PASSWORD, user=USERNAME, host=HOST)
-conn = psycopg2.connect(DB_URL)
+conn = psycopg2.connect(dbname=DB_NAME, password=PASSWORD, user=USERNAME, host=HOST)
+# conn = psycopg2.connect(DB_URL)
 cur = conn.cursor()
 real_dict_cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
 
@@ -169,6 +169,11 @@ def insert_data(cursor, table, columns, values):
 #         conn.commit()
 #     else:
 #         raise ValueError
+
+def update_data(cursor, table, columns, values):
+    if sql_inj_prevention(table, columns, (None,)):
+        set = sql.SQL(", ").join(sql.Identifier(column) for column in columns)
+        print(set)
 
 
 # Updates a specific columns value when it matches a reference value and reference column.

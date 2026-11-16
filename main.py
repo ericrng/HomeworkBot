@@ -67,7 +67,7 @@ async def show_class_names(interaction):
     class_names = get_data(real_dict_cur, "valid_names", (None,), (None,), (None,), "all")
     embed = discord.Embed(title="All class names:", color=discord.Color.red())
     for class_name in class_names:
-        embed.add_field(name=f"{class_name["class_name"]}", value="\u200b", inline=False)
+        embed.add_field(name=f"{class_name["class_name"]}", value=f"ID:{class_name["class_name_id"]}", inline=False)
     await interaction.response.send_message(embed=embed, ephemeral=get_settings(interaction.user.id)[2])
 
 
@@ -83,7 +83,7 @@ async def show_teacher_names(interaction):
     teacher_names = get_data(real_dict_cur, "valid_teachers", (None,), (None,), (None,), "all")
     embed = discord.Embed(title="All teacher names:", color=discord.Color.blue())
     for teacher_name in teacher_names:
-        embed.add_field(name=f"{teacher_name["class_teacher"]}", value="\u200b", inline=False)
+        embed.add_field(name=f"{teacher_name["class_teacher"]}", value=f"ID:{teacher_name["class_teacher_id"]}", inline=False)
     await interaction.response.send_message(embed=embed, ephemeral=get_settings(interaction.user.id)[2])
 
 
@@ -115,6 +115,16 @@ async def add_homework(interaction, homework_name: str, class_name: str, class_t
     value_columns = (interaction.user.id, homework_name, class_name, class_teacher, period, due_date)
     msg, status = check_add_hw_parameter((period,), (class_name,), (class_teacher,), due_date, data_columns, value_columns)
     if status:
+        # WIP: Trying to get class ids and teacher ids work as real inputs. (Or make a separate command for adding homework or extra parameters))
+        # class_ids = get_data(cur, "valid_names", ("class_name_id",), (None,), (None,), "all")
+        # teacher_ids = get_data(cur, "valid_teachers", ("class_teacher_id",), (None,), (None,), "all")
+        # int_class_name = (int(class_name[0]),)
+        # int_class_teacher = (int(class_teacher[0]),)
+        # if int_class_name in class_ids and int_class_teacher in teacher_ids:
+        #     class_name = get_data(cur, "valid_names", ("class_name",), (int_class_name,), ("class_name_id",), "one")
+        #     class_teacher  = get_data(cur, "valid_teachers", ("class_teacher",), (int_class_teacher,), ("class_teacher_id",), "one")
+        # data_columns = ("user_id", "homework_name", "class_name", "class_teacher", "class_period", "due_date")
+        # value_columns = (interaction.user.id, homework_name, class_name, class_teacher, period, due_date)
         insert_data(cur, "homework_data", data_columns, value_columns)
         # Auto-Sync Feature
         for users in get_data(cur, "user_data", ("user_id",), (period, class_teacher, class_name), ("class_period", "class_teacher", "class_name"), "all"):

@@ -52,6 +52,11 @@ def check_add_hw_parameter(period, class_name, class_teacher, due_date, data_col
     valid_periods = get_data(cur,"valid_periods", (None,), (None,), (None,), "all")
     valid_names = get_data(cur, "valid_names", ("class_name",), (None,), (None,), "all")
     valid_teachers = get_data(cur,"valid_teachers", ("class_teacher",), (None,), (None,), "all")
+    # names_id = get_data(cur, "valid_names", ("class_name_id",), (None,), (None,), "all")
+    # teacher_id = get_data(cur, "valid_teachers", ("class_teacher_id",), (None,), (None,), "all")
+    # int_class_teacher, int_class_name = (int(class_teacher[0]),), (int(class_name[0]),)
+    # if period in valid_periods and int_class_name in names_id and int_class_teacher in teacher_id:
+    #     return "Successfully inserted homework!", True
     if period not in valid_periods or class_name not in valid_names or class_teacher not in valid_teachers:
         return "The parameters of this homework are not valid!", False
     # Checks for existence.
