@@ -1,7 +1,7 @@
 import discord
 from discord.ext import tasks
 from helper import get_settings
-from db import update_specific_data, get_data, real_dict_cur
+from db import update_specific_data, get_data, real_dict_cur, delete_data
 from misc import help_options, option_description, feature_options, feature_description
 from datetime import datetime as dt
 
@@ -73,13 +73,22 @@ class FeatureMenu(discord.ui.View):
 @tasks.loop(hours=24)
 async def timer(client):
     for value in get_data(real_dict_cur, "homework_data", (None,), (None,), (None,), "all"):
+        user = await client.fetch_user(value["user_id"])
         time = dt.now()
         times = dt.strptime(value["due_date"], "%m/%d/%Y")
         if time > times:
+            if get_settings(value["user_id"])[1]:
+                values = (value["user_id"], value["class_period"], value["class_teacher"], value["class_name"], value["homework_name"], value["due_date"])
+                columns = ("user_id", "class_period", "class_teacher", "class_name", "homework_name", "due_date")
+                delete_data(real_dict_cur, "homework_data", columns, values)
+                embed = discord.Embed(title="Deleted Homework:", color=discord.Color.green())
+                embed.add_field(name="Homework:", value=value["homework_name"], inline=True)
+                embed.add_field(name="Status:", value=value["homework_status"], inline=True)
+                await user.send(embed=embed)
+                return
             if not value["homework_status"]:
                 if not get_settings(value["user_id"])[3]:
                     return
-                user = await client.fetch_user(value["user_id"])
                 embed = discord.Embed(title="Past Due Homework:", color=discord.Color.red())
                 embed.add_field(name="Homework:", value=value["homework_name"], inline=True)
                 embed.add_field(name="Due on:", value=value["due_date"], inline=True)

@@ -69,7 +69,7 @@ HomeworkBot is a WIP. Features will be added as suggestions come in and changes 
    > HOST="INSERT YOUR HOSTNAME HERE"  
    > PASSWORD="INSERT YOUR PASSWORD HERE"  
    > AUTHORIZED_USER="INSERT YOUR USER ID HERE"  
-   > DB_URL="INSERT YOUR DB_URL HERE" 
+   > DB_URL="INSERT YOUR DB_URL HERE"
     
     Fill out all of these fields with your specific information.  
     Token is your bot token and Authorized User is your Discord User ID.  

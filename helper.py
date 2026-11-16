@@ -1,5 +1,4 @@
-from db import delete_specific_data, insert_specific_data, insert_many_data, \
-    check_existence, get_data, cur, real_dict_cur
+from db import check_existence, get_data, cur, real_dict_cur, insert_data, delete_data
 from datetime import datetime as dt
 
 
@@ -8,7 +7,7 @@ def get_settings(user_id):
     if user_settings:
         return user_settings[0][1], user_settings[0][2], user_settings[0][3], user_settings[0][4]
     else:
-        insert_specific_data("user_settings", "user_id", user_id)
+        insert_data(cur, "user_settings", ("user_id",), (user_id,))
         return False, False, False, False
 
 
@@ -20,14 +19,14 @@ def auto_delete_function(status, user_id):
         else:
             for dates in output:
                 if dt.strptime(dates[0], "%m/%d/%Y") < dt.now():
-                    delete_specific_data("homework_data", dates[0], "due_date")
+                    delete_data(cur, "homework_data", ("due_date",), (dates[0],))
     else:
         pass
 
 
 def auto_sync_function(status, columns, values):
     if status:
-        insert_many_data("homework_data", columns, values)
+        insert_data(cur, "homework_data", columns, values)
 
 
 def datetime_check(due_date):
@@ -65,7 +64,7 @@ def check_add_hw_parameter(period, class_name, class_teacher, due_date, data_col
 # Used specifically for show commands. Checks for existence and inserts single value.
 def check_single_insert(table, column, value):
     if not check_existence(table, column, value):
-        insert_specific_data(table, column, value)
+        insert_data(cur, table, (column,), (value,))
         return True
     else:
         return False
@@ -74,7 +73,7 @@ def check_single_insert(table, column, value):
 # Used specifically for delete commands. Checks for existence and deletes.
 def check_single_delete(table, column, value):
     if check_existence(table, column, value):
-        delete_specific_data(table, value, column)
+        delete_data(cur, table, (column,), (value,))
         return True
     else:
         return False
@@ -100,8 +99,9 @@ def embed_lim_check(embed_limit, num_of_data, data):
         return False
 
 
+# I am getting forced to make everyone able to use admin commands.
 def whitelist_check(whitelist, data):
-    if data == whitelist:
+    if data == data:
         return True
     else:
         return False

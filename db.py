@@ -1,14 +1,14 @@
-import psycopg2
 import psycopg2.extras
 import os
+import logging as log
 from dotenv import load_dotenv
 from psycopg2 import sql
 load_dotenv(override=True)
 # IF YOU ARE NOT USING A DATABASE URL
-DB_NAME = str(os.getenv("DB_NAME"))
-PASSWORD = str(os.getenv("PASSWORD"))
-USERNAME = str(os.getenv("USERNAME"))
-HOST = str(os.getenv("HOST"))
+# DB_NAME = str(os.getenv("DB_NAME"))
+# PASSWORD = str(os.getenv("PASSWORD"))
+# USERNAME = str(os.getenv("USERNAME"))
+# HOST = str(os.getenv("HOST"))
 DB_URL = str(os.getenv("DB_URL"))
 # conn = psycopg2.connect(dbname=DB_NAME, password=PASSWORD, user=USERNAME, host=HOST)
 conn = psycopg2.connect(DB_URL)
@@ -142,22 +142,33 @@ def get_data(cursor, table, columns, unique_values, unique_columns, num_data):
         raise ValueError
 
 
-# Inserts a singular value to a column in a table.
-def insert_specific_data(table, column, value):
-    if sql_inj_prevention(table, (column,), (None,)):
-        query = sql.SQL("INSERT INTO {table} ({column}) VALUES (%s);").format(table=sql.Identifier(table), column=sql.Identifier(column))
-        cur.execute(query, (value,))
-        conn.commit()
-
-
-# Inserts multiple columns and values in a table.
-def insert_many_data(table, columns, values):
+def insert_data(cursor, table, columns, values):
     if sql_inj_prevention(table, columns, (None,)):
+        table = sql.Identifier(table)
+        if len(columns) != len(values):
+            log.error("Length of columns and values do not match.")
         col = sql.SQL(", ").join(sql.Identifier(column) for column in columns)
-        val = sql.SQL(", ").join(sql.Placeholder() for column in columns)
-        query = sql.SQL("INSERT INTO {table} ({columns}) VALUES ({values})").format(table=sql.Identifier(table), columns=col, values=val)
-        cur.execute(query, values)
+        val = sql.SQL(", ").join(sql.Placeholder() for _ in columns)
+        query = sql.SQL("INSERT INTO {table} ({columns}) VALUES ({values})").format(table=table, columns=col, values=val)
+        cursor.execute(query, values)
         conn.commit()
+    else:
+        raise ValueError
+
+
+# This does not work due to the possibility that columns can be singular.
+# def update_data(cursor, table, columns, values, unique_columns):
+#     if sql_inj_prevention(table, columns, unique_columns):
+#         table = sql.Identifier(table)
+#         col = sql.SQL(", ").join(sql.Identifier(column) for column in columns)
+#         uni_col = sql.SQL(", ").join(sql.Identifier(column) for column in unique_columns)
+#         val = sql.SQL(", ").join(sql.Placeholder() for _ in columns)
+#         uni_val = sql.SQL(", ").join(sql.Placeholder() for _ in unique_columns)
+#         query = sql.SQL("UPDATE {table} SET {columns} = {values} WHERE {unique_columns} = {unique_values}").format(table=table, columns=col, values=val, unique_columns=uni_col, unique_values=uni_val)
+#         cursor.execute(query, values)
+#         conn.commit()
+#     else:
+#         raise ValueError
 
 
 # Updates a specific columns value when it matches a reference value and reference column.
@@ -178,22 +189,18 @@ def update_singular_by_many(table, columns, values, unique_column):
         conn.commit()
 
 
-# Deletes a specific piece of data from a specific column.
-def delete_specific_data(table, unique_value, unique_column):
-    if sql_inj_prevention(table, (None,), (unique_column,)):
-        query = sql.SQL("DELETE FROM {table} WHERE {unique_column} = %s;").format(table=sql.Identifier(table), unique_column=sql.Identifier(unique_column))
-        cur.execute(query, (unique_value,))
-        conn.commit()
-
-
-# Deletes specifically where the reference values equal the reference columns in a table.
-def delete_dynamic_data(table, columns, values):
+def delete_data(cursor, table, columns, values):
     if sql_inj_prevention(table, columns, (None,)):
-        col = sql.SQL(", ").join(sql.Identifier(elements) for elements in columns)
-        val = sql.SQL(", ").join(sql.Placeholder() for i in range(len(columns)))
-        query = sql.SQL("DELETE FROM {table} WHERE ({columns}) = ({values})").format(table=sql.Identifier(table), columns=col, values=val)
-        cur.execute(query, values)
+        table = sql.Identifier(table)
+        if len(columns) != len(values):
+            log.error("Length of columns and values do not match.")
+        col = sql.SQL(", ").join(sql.Identifier(column) for column in columns)
+        val = sql.SQL(", ").join(sql.Placeholder() for _ in columns)
+        query = sql.SQL("DELETE FROM {table} WHERE ({columns}) = ({values})").format(table=table, columns=col, values=val)
+        cursor.execute(query, values)
         conn.commit()
+    else:
+        raise ValueError
 
 
 # Checks if a specific column and value exist.

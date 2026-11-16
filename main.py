@@ -3,10 +3,10 @@ import os
 from discord.ext import commands
 from discord import app_commands
 from dotenv import load_dotenv
-from db import connect_db, insert_many_data, \
-    delete_dynamic_data, update_singular_by_many, \
-    get_data, cur, real_dict_cur
-from helper import get_settings, auto_delete_function, auto_sync_function, insert_periods, \
+from db import connect_db, \
+    update_singular_by_many, \
+    get_data, insert_data, delete_data, cur, real_dict_cur
+from helper import get_settings, auto_sync_function, insert_periods, \
                     embed_lim_check, whitelist_check, check_add_hw_parameter, dynamic_insert_delete
 from interactive import Settings, HelpMenu, FeatureMenu, timer
 
@@ -115,7 +115,7 @@ async def add_homework(interaction, homework_name: str, class_name: str, class_t
     value_columns = (interaction.user.id, homework_name, class_name, class_teacher, period, due_date)
     msg, status = check_add_hw_parameter((period,), (class_name,), (class_teacher,), due_date, data_columns, value_columns)
     if status:
-        insert_many_data("homework_data", data_columns, value_columns)
+        insert_data(cur, "homework_data", data_columns, value_columns)
         # Auto-Sync Feature
         for users in get_data(cur, "user_data", ("user_id",), (period, class_teacher, class_name), ("class_period", "class_teacher", "class_name"), "all"):
             # Indexing makes this harder to read.
@@ -126,7 +126,6 @@ async def add_homework(interaction, homework_name: str, class_name: str, class_t
 
 @tree.command(name="show_homework", description="Shows you your to-do list!")
 async def show_homework(interaction):
-    auto_delete_function(get_settings(interaction.user.id)[1], interaction.user.id)
     data = get_data(real_dict_cur, "homework_data", (None,), (interaction.user.id,), ("user_id",), "all")
     embed_list = []
     embed = discord.Embed(title="All Homework Details:", color=discord.Color.yellow())
@@ -156,13 +155,12 @@ async def show_homework(interaction):
 @tree.command(name="remove_homework", description="Removes a homework from your to-do list!")
 @app_commands.describe(homework_name="What is the name of the homework?", class_name="What class is this homework from?", class_teacher="Who is the teacher of this class?", period="What period is this homework from?")
 async def remove_homework(interaction, homework_name: str, class_name: str, class_teacher: str, period: int, due_date: str):
-    auto_delete_function(get_settings(interaction.user.id)[1], interaction.user.id)
     data_columns = ("user_id", "homework_name", "class_name", "class_teacher", "class_period", "due_date")
     value_columns = (interaction.user.id, homework_name, class_name, class_teacher, period, due_date)
     if not get_data(cur, "homework_data", data_columns, value_columns, data_columns, "many"):
         await interaction.response.send_message(content="This homework does not exist!", ephemeral=True)
     else:
-        delete_dynamic_data("homework_data", data_columns, value_columns)
+        delete_data(cur, "homework_data", data_columns, value_columns)
         await interaction.response.send_message(content="Successfully deleted homework!", ephemeral=True)
 
 
@@ -171,8 +169,6 @@ async def remove_homework(interaction, homework_name: str, class_name: str, clas
 async def change_homework_status(interaction, homework_name: str, class_name: str, class_teacher: str, period: int, due_date: str):
     data_columns = ("user_id", "homework_name", "class_name", "class_teacher", "class_period", "due_date")
     value_columns = (interaction.user.id, homework_name, class_name, class_teacher, period, due_date)
-    # Deletes any homeworks with a due date in the past.
-    auto_delete_function(get_settings(interaction.user.id)[1], interaction.user.id)
     # Gets whatever is in data_columns that is equal to value_columns, otherwise returns list.
     if not get_data(cur, "homework_data", data_columns, value_columns, data_columns, "many"):
         await interaction.response.send_message(content="This homework does not exist!", ephemeral=True)
@@ -219,7 +215,7 @@ async def insert_schedule(interaction, class_period: int, class_teacher: str, cl
         elif get_data(cur, "user_data", ("user_id", "class_teacher", "class_name"), (interaction.user.id, class_teacher, class_name), ("user_id", "class_teacher", "class_name"), "many"):
             await interaction.response.send_message(content="You can't have the same teacher and same class!", ephemeral=True)
         else:
-            insert_many_data("user_data", ("user_id", "class_period", "class_teacher", "class_name"), (interaction.user.id, class_period, class_teacher, class_name))
+            insert_data(cur, "user_data", ("user_id", "class_period", "class_teacher", "class_name"), (interaction.user.id, class_period, class_teacher, class_name))
             await interaction.response.send_message(content="Successfully inserted into schedule!", ephemeral=True)
     else:
         await interaction.response.send_message(content="Invalid parameters!", ephemeral=True)
@@ -247,7 +243,7 @@ async def remove_schedule(interaction, class_period: int):
         await interaction.response.send_message(content="You can't have a period after the day ends!", ephemeral=True)
     if (class_period,) in get_data(cur, "valid_periods", ("class_period",), (None,), (None,), "all"):
         if get_data(cur, "user_data", ("user_id",), (interaction.user.id, class_period), ("user_id", "class_period"), "all"):
-            delete_dynamic_data("user_data", ("user_id", "class_period"), (interaction.user.id, class_period))
+            delete_data(cur, "user_data", ("user_id", "class_period"), (interaction.user.id, class_period))
             await interaction.response.send_message(content=f"Successfully deleted period {class_period}!", ephemeral=True)
         else:
             await interaction.response.send_message(content="You can't delete in your schedule where it doesn't exist!", ephemeral=True)
