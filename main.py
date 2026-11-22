@@ -49,10 +49,20 @@ async def insert_class_periods(interaction, start: int, end: int):
 @tree.command(name="show_class_periods", description="Gives you a list of all valid class periods.")
 async def show_class_periods(interaction):
     periods = get_data(real_dict_cur, "valid_periods", (None,), (None,), (None,), "all")
+    embed_list = []
     embed = discord.Embed(title="All class periods:", color=discord.Color.green())
+    await interaction.response.defer(ephemeral=get_settings(interaction.user.id)[2])
+    if not periods:
+        await interaction.response.send_message(embed=embed, ephemeral=get_settings(interaction.user.id)[2])
+    index = 0
     for period in periods:
         embed.add_field(name=f"Period {period["class_period"]}", value="\u200b", inline=False)
-    await interaction.response.send_message(embed=embed, ephemeral=get_settings(interaction.user.id)[2])
+        if embed_lim_check(25, index, periods):
+            embed_list.append(embed)
+            embed = discord.Embed(title="", color=discord.Color.green())
+        index += 1
+    for embed in embed_list:
+        await interaction.followup.send(embed=embed, ephemeral=get_settings(interaction.user.id)[2])
 
 
 @tree.command(name="insert_class_names", description="Insert valid class names.")
@@ -65,10 +75,20 @@ async def insert_class_name(interaction, class_name: str):
 @tree.command(name="show_class_names", description="Gives you a list of all valid class names.")
 async def show_class_names(interaction):
     class_names = get_data(real_dict_cur, "valid_names", (None,), (None,), (None,), "all")
+    embed_list = []
     embed = discord.Embed(title="All class names:", color=discord.Color.red())
+    await interaction.response.defer(ephemeral=get_settings(interaction.user.id)[2])
+    if not class_names:
+        await interaction.response.send_message(embed=embed)
+    index = 0
     for class_name in class_names:
         embed.add_field(name=f"{class_name["class_name"]}", value=f"ID:{class_name["class_name_id"]}", inline=False)
-    await interaction.response.send_message(embed=embed, ephemeral=get_settings(interaction.user.id)[2])
+        if embed_lim_check(25, index, class_names):
+            embed_list.append(embed)
+            embed = discord.Embed(title="", color=discord.Color.red())
+        index += 1
+    for embed in embed_list:
+        await interaction.followup.send(embed=embed, ephemeral=get_settings(interaction.user.id)[2])
 
 
 @tree.command(name="insert_teacher_names", description="Insert valid teacher names.")
@@ -81,10 +101,20 @@ async def insert_teacher_name(interaction, teacher_name: str):
 @tree.command(name="show_teacher_names", description="Gives you a list of all valid teacher names.")
 async def show_teacher_names(interaction):
     teacher_names = get_data(real_dict_cur, "valid_teachers", (None,), (None,), (None,), "all")
+    embed_list = []
     embed = discord.Embed(title="All teacher names:", color=discord.Color.blue())
+    await interaction.response.defer(ephemeral=get_settings(interaction.user.id)[2])
+    if not teacher_names:
+        await interaction.response.send_message(embed=embed, ephemeral=get_settings(interaction.user.id)[2])
+    index = 0
     for teacher_name in teacher_names:
         embed.add_field(name=f"{teacher_name["class_teacher"]}", value=f"ID:{teacher_name["class_teacher_id"]}", inline=False)
-    await interaction.response.send_message(embed=embed, ephemeral=get_settings(interaction.user.id)[2])
+        if embed_lim_check(25, index, teacher_names):
+            embed_list.append(embed)
+            embed = discord.Embed(title="", color=discord.Color.blue())
+        index += 1
+    for embed in embed_list:
+        await interaction.followup.send(embed=embed, ephemeral=get_settings(interaction.user.id)[2])
 
 
 @tree.command(name="remove_teacher_names", description="Remove valid teacher names.")
