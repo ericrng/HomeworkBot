@@ -76,3 +76,8 @@ HomeworkBot is a WIP. Features will be added as suggestions come in and changes 
     Everything else is database details to connect to your database. 
 3. ### Enter whatever you want into periods, classes, and teacher names.
     That is all the bot setup done! Now you can run the program, go on Discord and start entering stuff in.
+
+### Examples
+![Example of inserting a class into the class list.](https://i.postimg.cc/NG4ssfjK/Screenshot-2026-11-15-223622.png)
+![Example of inserting a teacher name into the teachers list](https://i.postimg.cc/NG4ssfjX/Screenshot-2026-11-15-223630.png)
+![Example of inserting periods into periods list](https://i.postimg.cc/NG4ssfjT/Screenshot-2026-11-15-223638.png)
