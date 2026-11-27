@@ -4,6 +4,7 @@ from helper import get_settings
 from db import update_specific_data, get_data, real_dict_cur, delete_data
 from misc import help_options, option_description, feature_options, feature_description
 from datetime import datetime as dt
+from cache import Cache
 
 
 class Settings(discord.ui.View):
@@ -85,13 +86,18 @@ async def timer(client):
                 embed.add_field(name="Homework:", value=value["homework_name"], inline=True)
                 embed.add_field(name="Status:", value=value["homework_status"], inline=True)
                 await user.send(embed=embed)
-                return
+                continue
             if not value["homework_status"]:
                 if not get_settings(value["user_id"])[3]:
-                    return
+                    continue
                 embed = discord.Embed(title="Past Due Homework:", color=discord.Color.red())
                 embed.add_field(name="Homework:", value=value["homework_name"], inline=True)
                 embed.add_field(name="Due on:", value=value["due_date"], inline=True)
                 await user.send(embed=embed)
         else:
             pass
+
+
+@tasks.loop(minutes=10)
+async def db_cache(client, cache):
+    cache.remove_expired_data()

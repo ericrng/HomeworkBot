@@ -8,9 +8,8 @@ from db import connect_db, \
     get_data, insert_data, delete_data, cur, real_dict_cur
 from helper import get_settings, auto_sync_function, insert_periods, \
                     embed_lim_check, whitelist_check, check_add_hw_parameter, dynamic_insert_delete
-from interactive import Settings, HelpMenu, FeatureMenu, timer
-
-
+from interactive import Settings, HelpMenu, FeatureMenu, timer, db_cache
+from cache import Cache
 
 connect_db()
 load_dotenv()
@@ -19,6 +18,7 @@ intents.message_content = True
 client = discord.Client(intents=intents)
 bot = commands.Bot(command_prefix="/", intents=intents)
 tree = app_commands.CommandTree(client)
+database_cache = Cache(data={}, timestamp={}, ttl=600, max_size=512)
 WHITELIST = int(os.getenv("AUTHORIZED_USER"))
 DISCORD_TOKEN = str(os.getenv("DISCORD_TOKEN"))
 
@@ -31,6 +31,8 @@ async def on_ready():
     # To initialize the task.
     if not timer.is_running():
         timer.start(client)
+    if not db_cache.is_running():
+        db_cache.start(client, database_cache)
 
 
 # Allows for owner to set parameters for periods.
@@ -39,6 +41,7 @@ async def on_ready():
 async def insert_class_periods(interaction, start: int, end: int):
     if whitelist_check(WHITELIST, interaction.user.id):
         if insert_periods(start, end):
+            database_cache.delete("periods")
             await interaction.response.send_message(content=f"Successfully inserted periods {start} to {end}!", ephemeral=True)
         else:
             await interaction.response.send_message(content="End period must be greater than start period and start period cannot be less than 1.", ephemeral=True)
@@ -48,7 +51,10 @@ async def insert_class_periods(interaction, start: int, end: int):
 
 @tree.command(name="show_class_periods", description="Gives you a list of all valid class periods.")
 async def show_class_periods(interaction):
-    periods = get_data(real_dict_cur, "valid_periods", (None,), (None,), (None,), "all")
+    periods = database_cache.get("periods")
+    if database_cache.get("periods") is None:
+        periods = get_data(real_dict_cur, "valid_periods", (None,), (None,), (None,), "all")
+        database_cache.add("periods", periods)
     embed_list = []
     embed = discord.Embed(title="All class periods:", color=discord.Color.green())
     await interaction.response.defer(ephemeral=get_settings(interaction.user.id)[2])
@@ -68,13 +74,17 @@ async def show_class_periods(interaction):
 @tree.command(name="insert_class_names", description="Insert valid class names.")
 @app_commands.describe(class_name="What is the name of the class?")
 async def insert_class_name(interaction, class_name: str):
+    database_cache.delete("class_names")
     msg = dynamic_insert_delete(whitelist_check(WHITELIST, interaction.user.id), "insert", "valid_names", "class_name", class_name)
     await interaction.response.send_message(content=msg, ephemeral=True)
 
 
 @tree.command(name="show_class_names", description="Gives you a list of all valid class names.")
 async def show_class_names(interaction):
-    class_names = get_data(real_dict_cur, "valid_names", (None,), (None,), (None,), "all")
+    class_names = database_cache.get("class_names")
+    if class_names is None:
+        class_names = get_data(real_dict_cur, "valid_names", (None,), (None,), (None,), "all")
+        database_cache.add("class_names", class_names)
     embed_list = []
     embed = discord.Embed(title="All class names:", color=discord.Color.red())
     await interaction.response.defer(ephemeral=get_settings(interaction.user.id)[2])
@@ -94,13 +104,17 @@ async def show_class_names(interaction):
 @tree.command(name="insert_teacher_names", description="Insert valid teacher names.")
 @app_commands.describe(teacher_name="What is the name of the teacher?")
 async def insert_teacher_name(interaction, teacher_name: str):
+    database_cache.delete("teacher_names")
     msg = dynamic_insert_delete(whitelist_check(WHITELIST, interaction.user.id), "insert", "valid_teachers", "class_teacher", teacher_name)
     await interaction.response.send_message(content=msg, ephemeral=True)
 
 
 @tree.command(name="show_teacher_names", description="Gives you a list of all valid teacher names.")
 async def show_teacher_names(interaction):
-    teacher_names = get_data(real_dict_cur, "valid_teachers", (None,), (None,), (None,), "all")
+    teacher_names = database_cache.get("teacher_names")
+    if teacher_names is None:
+        teacher_names = get_data(real_dict_cur, "valid_teachers", (None,), (None,), (None,), "all")
+        database_cache.add("teacher_names", teacher_names)
     embed_list = []
     embed = discord.Embed(title="All teacher names:", color=discord.Color.blue())
     await interaction.response.defer(ephemeral=get_settings(interaction.user.id)[2])
@@ -120,6 +134,7 @@ async def show_teacher_names(interaction):
 @tree.command(name="remove_teacher_names", description="Remove valid teacher names.")
 @app_commands.describe(teacher_name="What is the name of the teacher?")
 async def remove_teacher_name(interaction, teacher_name: str):
+    database_cache.delete("teacher_names")
     msg = dynamic_insert_delete(whitelist_check(WHITELIST, interaction.user.id), "delete", "valid_teachers", "class_teacher", teacher_name)
     await interaction.response.send_message(content=msg, ephemeral=True)
 
@@ -127,6 +142,7 @@ async def remove_teacher_name(interaction, teacher_name: str):
 @tree.command(name="remove_class_names", description="Remove valid class names.")
 @app_commands.describe(class_name="What is the name of the class?")
 async def remove_class_name(interaction, class_name: str):
+    database_cache.delete("class_names")
     msg = dynamic_insert_delete(whitelist_check(WHITELIST, interaction.user.id), "delete", "valid_names", "class_name", class_name)
     await interaction.response.send_message(content=msg, ephemeral=True)
 
@@ -134,6 +150,7 @@ async def remove_class_name(interaction, class_name: str):
 @tree.command(name="remove_periods", description="Remove valid periods.")
 @app_commands.describe(period="What is the name of this period?")
 async def remove_periods(interaction, period: int):
+    database_cache.delete("periods")
     msg = dynamic_insert_delete(whitelist_check(WHITELIST, interaction.user.id), "delete", "valid_periods", "class_period", period)
     await interaction.response.send_message(content=msg, ephemeral=True)
 
@@ -145,45 +162,40 @@ async def add_homework(interaction, homework_name: str, class_name: str, class_t
     value_columns = (interaction.user.id, homework_name, class_name, class_teacher, period, due_date)
     msg, status = check_add_hw_parameter((period,), (class_name,), (class_teacher,), due_date, data_columns, value_columns)
     if status:
-        # WIP: Trying to get class ids and teacher ids work as real inputs. (Or make a separate command for adding homework or extra parameters))
-        # class_ids = get_data(cur, "valid_names", ("class_name_id",), (None,), (None,), "all")
-        # teacher_ids = get_data(cur, "valid_teachers", ("class_teacher_id",), (None,), (None,), "all")
-        # int_class_name = (int(class_name[0]),)
-        # int_class_teacher = (int(class_teacher[0]),)
-        # if int_class_name in class_ids and int_class_teacher in teacher_ids:
-        #     class_name = get_data(cur, "valid_names", ("class_name",), (int_class_name,), ("class_name_id",), "one")
-        #     class_teacher  = get_data(cur, "valid_teachers", ("class_teacher",), (int_class_teacher,), ("class_teacher_id",), "one")
-        # data_columns = ("user_id", "homework_name", "class_name", "class_teacher", "class_period", "due_date")
-        # value_columns = (interaction.user.id, homework_name, class_name, class_teacher, period, due_date)
         insert_data(cur, "homework_data", data_columns, value_columns)
         # Auto-Sync Feature
         for users in get_data(cur, "user_data", ("user_id",), (period, class_teacher, class_name), ("class_period", "class_teacher", "class_name"), "all"):
             # Indexing makes this harder to read.
             if users[0] != interaction.user.id:
+                database_cache.delete(key=(str(users[0]) + ".homework"))
                 auto_sync_function(get_settings(users[0])[0], ("user_id", "homework_name", "class_name", "class_teacher", "class_period", "due_date"), (users[0], homework_name, class_name, class_teacher, period, due_date))
     await interaction.response.send_message(content=msg, ephemeral=True)
 
 
 @tree.command(name="show_homework", description="Shows you your to-do list!")
 async def show_homework(interaction):
-    data = get_data(real_dict_cur, "homework_data", (None,), (interaction.user.id,), ("user_id",), "all")
+    formatted_user_id = str(interaction.user.id) + ".homework"
+    homework_list = database_cache.get(formatted_user_id)
+    if homework_list is None:
+        homework_list = get_data(real_dict_cur, "homework_data", (None,), (interaction.user.id,), ("user_id",), "all")
+        database_cache.add(formatted_user_id, homework_list)
     embed_list = []
     embed = discord.Embed(title="All Homework Details:", color=discord.Color.yellow())
     # Checks if any homeworks exist.
     await interaction.response.defer(ephemeral=get_settings(interaction.user.id)[2])
-    if not data:
+    if not homework_list:
         await interaction.followup.send(embed=embed, ephemeral=get_settings(interaction.user.id)[2])
     index = 0
-    for value in data:
-        emoji = "❌" if value["homework_status"] is False else "✅"
-        embed.add_field(name=f"{index+1}. Homework Name:", value=f"{value["homework_name"]}")
-        embed.add_field(name="Class Name:", value=f"{value["class_name"]}")
-        embed.add_field(name="Class Teacher:", value=f"{value["class_teacher"]}")
-        embed.add_field(name="Class Period:", value=f"{value["class_period"]}")
-        embed.add_field(name="Due Date:", value=f"{value["due_date"]}")
+    for homework in homework_list:
+        emoji = "❌" if homework["homework_status"] is False else "✅"
+        embed.add_field(name=f"{index+1}. Homework Name:", value=f"{homework["homework_name"]}")
+        embed.add_field(name="Class Name:", value=f"{homework["class_name"]}")
+        embed.add_field(name="Class Teacher:", value=f"{homework["class_teacher"]}")
+        embed.add_field(name="Class Period:", value=f"{homework["class_period"]}")
+        embed.add_field(name="Due Date:", value=f"{homework["due_date"]}")
         embed.add_field(name="Homework Status:", value=f"{emoji}")
         embed.add_field(name="\u200b", value="_", inline=False)
-        if embed_lim_check(3, index, data):
+        if embed_lim_check(3, index, homework_list):
             embed_list.append(embed)
             embed = discord.Embed(title="", color=discord.Color.yellow())
         index += 1
@@ -200,6 +212,7 @@ async def remove_homework(interaction, homework_name: str, class_name: str, clas
     if not get_data(cur, "homework_data", data_columns, value_columns, data_columns, "many"):
         await interaction.response.send_message(content="This homework does not exist!", ephemeral=True)
     else:
+        database_cache.delete(str(interaction.user.id) + ".homework")
         delete_data(cur, "homework_data", data_columns, value_columns)
         await interaction.response.send_message(content="Successfully deleted homework!", ephemeral=True)
 
@@ -218,6 +231,7 @@ async def change_homework_status(interaction, homework_name: str, class_name: st
         # Updates value_columns to pass along to update_singular_by_many to update homework_status
         value_columns = (not current_status[0], interaction.user.id, homework_name, class_name, class_teacher, period, due_date)
         update_singular_by_many("homework_data", data_columns, value_columns, "homework_status")
+        database_cache.delete(str(interaction.user.id) + ".homework")
         await interaction.response.send_message(content="Successfully updated homework!", ephemeral=True)
 
 
@@ -255,6 +269,7 @@ async def insert_schedule(interaction, class_period: int, class_teacher: str, cl
         elif get_data(cur, "user_data", ("user_id", "class_teacher", "class_name"), (interaction.user.id, class_teacher, class_name), ("user_id", "class_teacher", "class_name"), "many"):
             await interaction.response.send_message(content="You can't have the same teacher and same class!", ephemeral=True)
         else:
+            database_cache.delete(str(interaction.user.id) + ".schedule")
             insert_data(cur, "user_data", ("user_id", "class_period", "class_teacher", "class_name"), (interaction.user.id, class_period, class_teacher, class_name))
             await interaction.response.send_message(content="Successfully inserted into schedule!", ephemeral=True)
     else:
@@ -264,6 +279,7 @@ async def insert_schedule(interaction, class_period: int, class_teacher: str, cl
 @tree.command(name="show_schedule", description="Shows your schedule on HomeworkBot!")
 async def show_schedule(interaction):
     embed = discord.Embed(title="Schedule:", color=discord.Color.green())
+    # Much more complex to cache.
     for period in get_data(cur, "valid_periods", ("class_period",), (None,), (None,), "all"):
         if get_data(cur, "user_data", ("user_id",), (interaction.user.id, period[0]),("user_id", "class_period"), "all"):
             output = get_data(cur, "user_data", ("class_period", "class_teacher", "class_name"), (interaction.user.id, period[0]), ("user_id", "class_period"), "one")

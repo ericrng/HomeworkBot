@@ -156,26 +156,6 @@ def insert_data(cursor, table, columns, values):
         raise ValueError
 
 
-# This does not work due to the possibility that columns can be singular.
-# def update_data(cursor, table, columns, values, unique_columns):
-#     if sql_inj_prevention(table, columns, unique_columns):
-#         table = sql.Identifier(table)
-#         col = sql.SQL(", ").join(sql.Identifier(column) for column in columns)
-#         uni_col = sql.SQL(", ").join(sql.Identifier(column) for column in unique_columns)
-#         val = sql.SQL(", ").join(sql.Placeholder() for _ in columns)
-#         uni_val = sql.SQL(", ").join(sql.Placeholder() for _ in unique_columns)
-#         query = sql.SQL("UPDATE {table} SET {columns} = {values} WHERE {unique_columns} = {unique_values}").format(table=table, columns=col, values=val, unique_columns=uni_col, unique_values=uni_val)
-#         cursor.execute(query, values)
-#         conn.commit()
-#     else:
-#         raise ValueError
-
-def update_data(cursor, table, columns, values):
-    if sql_inj_prevention(table, columns, (None,)):
-        set = sql.SQL(", ").join(sql.Identifier(column) for column in columns)
-        print(set)
-
-
 # Updates a specific columns value when it matches a reference value and reference column.
 def update_specific_data(table, column, value, unique_value, unique_column):
     if sql_inj_prevention(table, (column,), (unique_column,)):
