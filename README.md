@@ -46,9 +46,9 @@ HomeworkBot is a WIP. Features will be added as suggestions come in and changes 
 * ~~Automatically deleting Homework that is past-due.~~
 * ~~Sending multiple embeds to circumvent maximum embed field limits.~~ 
 * ~~Adding Visibility Options~~
-* Sending messages when homework is due.
-* Adding a feature that allows you to change whether you get a message or not for due homework. 
-* Adding Homework via unique id's for class name and teacher name. 
+* ~~Sending messages when homework is due.~~
+* ~~Adding a feature that allows you to change whether you get a message or not for due homework.~~
+* Adding Homework via unique id's for class name and teacher name.  
 ### Other Potential Additions
 * Reliability Scores for syncers. (Basically, people are graded on how good their syncs are)
 * Using a Reliability Score as a filter. (Allowing users to limit who they get their syncs from)

@@ -8,8 +8,10 @@ from db import connect_db, \
     get_data, insert_data, delete_data, cur, real_dict_cur
 from helper import get_settings, auto_sync_function, insert_periods, \
                     embed_lim_check, whitelist_check, check_add_hw_parameter, dynamic_insert_delete
-from interactive import Settings, HelpMenu, FeatureMenu, timer, db_cache
+from interactive import Settings, HelpMenu, FeatureMenu, timer, db_cache, super_timer
 from cache import Cache
+from datetime import datetime as dt
+from typing import Optional
 
 connect_db()
 load_dotenv()
@@ -33,6 +35,8 @@ async def on_ready():
         timer.start(client)
     if not db_cache.is_running():
         db_cache.start(client, database_cache)
+    if not super_timer.is_running():
+        super_timer.start(client)
 
 
 # Allows for owner to set parameters for periods.
@@ -239,11 +243,12 @@ async def change_homework_status(interaction, homework_name: str, class_name: st
 @tree.command(name="settings", description="Provides your settings information on HomeworkBot!")
 async def settings(interaction):
     embed = discord.Embed(title="User Settings:", color=discord.Color.orange())
-    auto_sync, auto_delete, visible_homework, auto_dm = get_settings(interaction.user.id)
+    auto_sync, auto_delete, visible_homework, auto_dm, insertion_mode = get_settings(interaction.user.id)
     embed.add_field(name="Auto-Sync:", value=auto_sync, inline=False)
     embed.add_field(name="Auto-Delete:", value=auto_delete, inline=False)
     embed.add_field(name="Visible Homework:", value=visible_homework, inline=False)
     embed.add_field(name="Auto-DM:", value=auto_dm, inline=False)
+    embed.add_field(name="ID Insertion", value=insertion_mode, inline=False)
     await interaction.response.send_message(embed=embed, ephemeral=get_settings(interaction.user.id)[2])
 
 
@@ -315,5 +320,48 @@ async def get_help(interaction):
 @tree.command(name="features", description="Provides information on settings!")
 async def get_features(interaction):
     await interaction.response.send_message(view=FeatureMenu(), ephemeral=True)
+
+
+@tree.command(name="set_timer", description="Allows you to set a timer and DMs you!")
+@app_commands.describe(time="What time of day do you want to set? (Use hh:mm format and 24 hr time)", date="What date do you want to set? (Use m/d/yyyy format)")
+async def set_timer(interaction, time: str, date: Optional[str]):
+    # Handles if date is not entered.
+    if date is not None:
+        try:
+            formatted_time = dt.strptime(date, "%m/%d/%Y")
+        except ValueError:
+            formatted_time = dt.now()
+    # If the date is not parsed, sets to today's date.
+    else:
+        formatted_time = dt.now()
+    # Attempts to format time entered.
+    try:
+        formatted_day_time = dt.strptime(time, "%H:%M")
+    # Rejects invalid data.
+    except ValueError:
+        await interaction.response.send_message(content="Invalid time format!")
+        return
+    # Reformats inputs to allow for easier comparison.
+    real_time = dt.combine(formatted_time.date(), formatted_day_time.time())
+    if real_time > dt.now():
+        insert_data(cur, "timer", ("user_id", "formatted_date", "day_time"), (interaction.user.id, real_time.date(), real_time.time()))
+        await interaction.response.send_message(content=f"Successfully set a timer for {real_time.time()} on {real_time.date()}!", ephemeral=get_settings(interaction.user.id)[2])
+    else:
+        await interaction.response.send_message(content="You cannot set a date in the past!", ephemeral=get_settings(interaction.user.id)[2])
+
+
+@tree.command(name="show_timers", description="Shows your active timers!")
+async def show_timers(interaction):
+    user_data = get_data(real_dict_cur, "timer", ("formatted_date", "day_time"), (interaction.user.id,), ("user_id",), "all")
+    embed = discord.Embed(title="Active Timers", color=discord.Color.blurple())
+    if user_data is None:
+        pass
+    else:
+        for index, data in enumerate(user_data):
+            real_time = dt.combine(dt.strptime(data["formatted_date"], "%Y-%m-%d").date(), dt.strptime(data["day_time"], "%H:%M:%S").time())
+            embed.add_field(name=f"{index+1}.", value=real_time, inline=False)
+        await interaction.response.send_message(embed=embed, ephemeral=get_settings(interaction.user.id)[2])
+    pass
+
 
 client.run(DISCORD_TOKEN)

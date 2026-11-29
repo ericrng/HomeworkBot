@@ -4,7 +4,6 @@ from helper import get_settings
 from db import update_specific_data, get_data, real_dict_cur, delete_data
 from misc import help_options, option_description, feature_options, feature_description
 from datetime import datetime as dt
-from cache import Cache
 
 
 class Settings(discord.ui.View):
@@ -71,6 +70,7 @@ class FeatureMenu(discord.ui.View):
 
 
 # Loop for sending DMs when homework is not done.
+# Also sends DMs for user specific timers.
 @tasks.loop(hours=24)
 async def timer(client):
     for value in get_data(real_dict_cur, "homework_data", (None,), (None,), (None,), "all"):
@@ -86,7 +86,6 @@ async def timer(client):
                 embed.add_field(name="Homework:", value=value["homework_name"], inline=True)
                 embed.add_field(name="Status:", value=value["homework_status"], inline=True)
                 await user.send(embed=embed)
-                continue
             if not value["homework_status"]:
                 if not get_settings(value["user_id"])[3]:
                     continue
@@ -97,7 +96,22 @@ async def timer(client):
         else:
             pass
 
-
 @tasks.loop(minutes=10)
 async def db_cache(client, cache):
     cache.remove_expired_data()
+
+
+@tasks.loop(minutes=1)
+async def super_timer(client):
+    for data in get_data(real_dict_cur, "timer", ("user_id", "formatted_date", "day_time"), (None,), (None,), "all"):
+        real_time = dt.combine(dt.strptime(data["formatted_date"], "%Y-%m-%d").date(), dt.strptime(data["day_time"], "%H:%M:%S").time())
+        print(real_time)
+        if dt.now() > real_time:
+            if get_settings(data["user_id"])[3]:
+                user = await client.fetch_user(data["user_id"])
+                embed = discord.Embed(title="Your timer has expired!", color=discord.Color.red())
+                embed.add_field(name="", value=real_time, inline=False)
+                await user.send(embed=embed)
+            delete_data(real_dict_cur, "timer", ("user_id", "formatted_date", "day_time"), (data["user_id"], data["formatted_date"], data["day_time"]))
+        else:
+            pass
