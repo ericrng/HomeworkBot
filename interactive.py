@@ -105,7 +105,6 @@ async def db_cache(client, cache):
 async def super_timer(client):
     for data in get_data(real_dict_cur, "timer", ("user_id", "formatted_date", "day_time"), (None,), (None,), "all"):
         real_time = dt.combine(dt.strptime(data["formatted_date"], "%Y-%m-%d").date(), dt.strptime(data["day_time"], "%H:%M:%S").time())
-        print(real_time)
         if dt.now() > real_time:
             if get_settings(data["user_id"])[3]:
                 user = await client.fetch_user(data["user_id"])

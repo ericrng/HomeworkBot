@@ -21,6 +21,7 @@ client = discord.Client(intents=intents)
 bot = commands.Bot(command_prefix="/", intents=intents)
 tree = app_commands.CommandTree(client)
 database_cache = Cache(data={}, timestamp={}, ttl=600, max_size=512)
+timer_cache = Cache(data={}, timestamp={}, ttl=600, max_size=512)
 WHITELIST = int(os.getenv("AUTHORIZED_USER"))
 DISCORD_TOKEN = str(os.getenv("DISCORD_TOKEN"))
 
@@ -189,6 +190,7 @@ async def show_homework(interaction):
     await interaction.response.defer(ephemeral=get_settings(interaction.user.id)[2])
     if not homework_list:
         await interaction.followup.send(embed=embed, ephemeral=get_settings(interaction.user.id)[2])
+        return
     index = 0
     for homework in homework_list:
         emoji = "❌" if homework["homework_status"] is False else "✅"
@@ -304,6 +306,7 @@ async def remove_schedule(interaction, class_period: int):
         await interaction.response.send_message(content="You can't have a period after the day ends!", ephemeral=True)
     if (class_period,) in get_data(cur, "valid_periods", ("class_period",), (None,), (None,), "all"):
         if get_data(cur, "user_data", ("user_id",), (interaction.user.id, class_period), ("user_id", "class_period"), "all"):
+            database_cache.delete(str(interaction.user.id) + ".schedule")
             delete_data(cur, "user_data", ("user_id", "class_period"), (interaction.user.id, class_period))
             await interaction.response.send_message(content=f"Successfully deleted period {class_period}!", ephemeral=True)
         else:
@@ -345,6 +348,8 @@ async def set_timer(interaction, time: str, date: Optional[str]):
     real_time = dt.combine(formatted_time.date(), formatted_day_time.time())
     if real_time > dt.now():
         insert_data(cur, "timer", ("user_id", "formatted_date", "day_time"), (interaction.user.id, real_time.date(), real_time.time()))
+        # To ensure that data values are updated when using /show_timers.
+        timer_cache.add(str(interaction.user.id) + ".update", True)
         await interaction.response.send_message(content=f"Successfully set a timer for {real_time.time()} on {real_time.date()}!", ephemeral=get_settings(interaction.user.id)[2])
     else:
         await interaction.response.send_message(content="You cannot set a date in the past!", ephemeral=get_settings(interaction.user.id)[2])
@@ -352,16 +357,46 @@ async def set_timer(interaction, time: str, date: Optional[str]):
 
 @tree.command(name="show_timers", description="Shows your active timers!")
 async def show_timers(interaction):
-    user_data = get_data(real_dict_cur, "timer", ("formatted_date", "day_time"), (interaction.user.id,), ("user_id",), "all")
+    database_key = str(interaction.user.id) + ".timers"
+    update_key = str(interaction.user.id) + ".update"
+    user_timer = timer_cache.get(database_key)
     embed = discord.Embed(title="Active Timers", color=discord.Color.blurple())
-    if user_data is None:
-        pass
-    else:
-        for index, data in enumerate(user_data):
+    if user_timer is None or timer_cache.get(update_key):
+        user_data = get_data(real_dict_cur, "timer", ("formatted_date", "day_time"), (interaction.user.id,),("user_id",), "all")
+        timer_cache.add(database_key, user_data)
+        timer_cache.delete(update_key)
+    if timer_cache.get(database_key):
+        for index, data in enumerate(timer_cache.get(database_key)):
             real_time = dt.combine(dt.strptime(data["formatted_date"], "%Y-%m-%d").date(), dt.strptime(data["day_time"], "%H:%M:%S").time())
             embed.add_field(name=f"{index+1}.", value=real_time, inline=False)
-        await interaction.response.send_message(embed=embed, ephemeral=get_settings(interaction.user.id)[2])
-    pass
+    else:
+        pass
+    await interaction.response.send_message(embed=embed, ephemeral=get_settings(interaction.user.id)[2])
 
+
+@tree.command(name="deactivate_timer", description="Deactivates a timer!")
+@app_commands.describe(time="What time was the timer set to? (Use hh:mm format and 24 hr time)", date="What day was the timer set to? (Use m/d/yyyy format and 24 hr time)")
+async def deactivate_timer(interaction, time: str, date: Optional[str]):
+    user_data = get_data(real_dict_cur, "timer", ("formatted_date", "day_time"), (interaction.user.id,), ("user_id",),"all")
+    if date is not None:
+        try:
+            formatted_time = dt.strptime(date, "%m/%d/%Y")
+        except ValueError:
+            await interaction.response.send_messgae(content="Invalid date format!")
+            return
+    else:
+        formatted_time = dt.now().date()
+    try:
+        formatted_day_time = dt.strptime(time, "%H:%M").time()
+    except ValueError:
+        await interaction.response.send_message(content="Invalid time format!")
+        return
+    print(formatted_time, formatted_day_time)
+    print(get_data(cur, "timer", ("user_id", "formatted_date", "day_time"), (interaction.user.id, formatted_time, formatted_day_time), ("user_id", "formatted_date", "day_time"), "one"))
+    if get_data(cur, "timer", ("user_id", "formatted_date", "day_time"), (interaction.user.id, formatted_time, formatted_day_time), ("user_id", "formatted_date", "day_time"), "one"):
+        delete_data(cur, "timer", ("user_id", "formatted_date", "day_time"), (interaction.user.id, formatted_time, formatted_day_time))
+        await interaction.response.send_message(content=f"Successfully deactivated timer for {formatted_time} at {formatted_day_time}!", ephemeral=True)
+    else:
+        await interaction.response.send_message(content="Timer does not exist!", ephemeral=True)
 
 client.run(DISCORD_TOKEN)
